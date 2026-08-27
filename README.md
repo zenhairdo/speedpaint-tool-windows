@@ -18,4 +18,5 @@ The executable is written to `target/release/speedpaint.exe`.
 
 PNG captures are saved in a `snapshots` folder beside the executable.
 
+releases
 https://github.com/zenhairdo/speedpaint-tool-windows/releases

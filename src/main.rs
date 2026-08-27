@@ -44,6 +44,7 @@ struct Speedpaint {
     fullscreen: bool,
     options_visible: bool,
     draw_on_hover: bool,
+    input_speed: f32,
     brush_width: f32,
     fade_seconds: f32,
     capture_seconds: f32,
@@ -58,6 +59,7 @@ struct Speedpaint {
     text: String,
     save_mode: SaveMode,
     last_point: Option<Pos2>,
+    last_raw_point: Option<Pos2>,
     curve_start: Option<Pos2>,
     last_snapshot: Instant,
     animation_start: Instant,
@@ -78,6 +80,7 @@ impl Default for Speedpaint {
             fullscreen: false,
             options_visible: true,
             draw_on_hover: false,
+            input_speed: 1.0,
             brush_width: 2.0,
             fade_seconds: 3.0,
             capture_seconds: 1.0,
@@ -92,6 +95,7 @@ impl Default for Speedpaint {
             text: String::new(),
             save_mode: SaveMode::All,
             last_point: None,
+            last_raw_point: None,
             curve_start: None,
             last_snapshot: Instant::now(),
             animation_start: Instant::now(),
@@ -151,6 +155,12 @@ impl Speedpaint {
                 );
                 ui.checkbox(&mut self.draw_on_hover, "Draw on hover");
                 ui.checkbox(&mut self.clear_together, "Clear together");
+                ui.label("Input speed");
+                ui.add(
+                    egui::Slider::new(&mut self.input_speed, 0.25..=12.0)
+                        .suffix("×")
+                        .logarithmic(true),
+                );
             });
             ui.horizontal_wrapped(|ui| {
                 ui.label("Brush color");
@@ -252,14 +262,21 @@ impl Speedpaint {
                 if let Some(p) = pointer {
                     let v = (p - rect.min) / scale;
                     let raw = Pos2::new(v.x, v.y);
-                    let logical = if let Some(previous) = this.last_point {
-                        let delta = raw - previous;
+                    let logical = if let (Some(previous), Some(previous_raw)) =
+                        (this.last_point, this.last_raw_point)
+                    {
+                        let delta = (raw - previous_raw) * this.input_speed;
+                        let accelerated = Pos2::new(
+                            (previous.x + delta.x).clamp(0.0, this.canvas_size.x),
+                            (previous.y + delta.y).clamp(0.0, this.canvas_size.y),
+                        );
+                        let delta = accelerated - previous;
                         if delta.length() > 3.0 {
                             // Gently round large, fast pointer jumps while
                             // leaving slow detail work completely untouched.
                             previous + delta * 0.65
                         } else {
-                            raw
+                            accelerated
                         }
                     } else {
                         raw
@@ -276,6 +293,7 @@ impl Speedpaint {
                         }
                     }
                     this.last_point = Some(logical);
+                    this.last_raw_point = Some(raw);
                     this.status = if this.draw_on_hover {
                         "Receiving hover input"
                     } else {
@@ -327,6 +345,7 @@ impl Speedpaint {
             }
         }
         self.last_point = None;
+        self.last_raw_point = None;
         self.curve_start = None;
     }
 
@@ -350,6 +369,7 @@ impl Speedpaint {
         self.segments.clear();
         self.text_items.clear();
         self.last_point = None;
+        self.last_raw_point = None;
         self.curve_start = None;
         self.batch_started = None;
     }
@@ -357,6 +377,7 @@ impl Speedpaint {
     fn clear_strokes(&mut self) {
         self.segments.clear();
         self.last_point = None;
+        self.last_raw_point = None;
         self.curve_start = None;
         self.batch_started = None;
     }
